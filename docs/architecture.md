@@ -4,8 +4,11 @@
 
 ## Components
 
+- **Sweep** — an ICMP echo pass over the appliance's own directly-connected
+  private subnets, with bounded concurrency and a range-size ceiling. Its only
+  job is to make reachable hosts resolve into the kernel neighbor cache.
 - **Collector** — reads the kernel neighbor/ARP cache (read-only) and produces a
-  device list (IP / MAC / hostname / vendor). Passive only.
+  device list (IP / MAC / hostname / vendor).
 - **Identity layer** — merges the collected data with a private, local
   trusted-device list and a local vendor (OUI) lookup to produce friendly display
   names, owner, role, and an identity-confidence hint.
@@ -21,24 +24,28 @@
 ## Data flow
 
 ```
-neighbor cache ──> collector ──> identity enrichment ──> local inventory export
-                                                              │
-                              ┌───────────────────────────────┼───────────────┐
-                              ▼                               ▼               ▼
-                        daily report                    dashboard/API     (opt-in)
-                        (JSON + Markdown)               127.0.0.1 only     notifier
+ICMP sweep ──> neighbor cache ──> collector ──> identity enrichment ──> local inventory export
+                                                                             │
+                                             ┌───────────────────────────────┼───────────────┐
+                                             ▼                               ▼               ▼
+                                       daily report                    dashboard/API     (opt-in)
+                                       (JSON + Markdown)               127.0.0.1 only     notifier
 ```
 
 ## Runtime
 
-- Hourly inventory refresh and a daily report run as **user-level** scheduled
-  services (no root required for normal operation).
+- A discovery cycle every 15 minutes and a daily report run as **user-level**
+  scheduled services (no root required for normal operation).
+- Sweep concurrency is set by environment variable, so the cost of a cycle can be
+  tuned without a code change.
 - The dashboard is reached from a workstation via an **SSH tunnel** to the
   loopback port.
 
 ## Boundaries
 
-- No port scanning, OS/deep fingerprinting, vulnerability checks,
+- ICMP echo only. No port scanning, OS/deep fingerprinting, vulnerability checks,
   credential/default-password checks, password guessing, or public-IP scanning.
+- Sweep targets are private RFC1918 addresses on directly-connected subnets, and
+  an oversized range is refused rather than enumerated.
 - No public exposure; loopback bind only.
 - Secrets and private runtime data are never committed.
