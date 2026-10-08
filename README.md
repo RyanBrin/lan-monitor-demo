@@ -1,71 +1,57 @@
 # LAN Monitor — Project Overview (Demo)
 
-> Public overview of a **private** project. This repository is documentation only —
-> it contains **no source code, no configuration, and no real data**. The real
-> implementation is kept in a private repository.
+> Public overview of a **private** project. This repository is documentation only:
+> it contains **no source code, configuration, credentials, or real inventory data**.
 
-A small, always-on **Raspberry Pi LAN appliance** that keeps an inventory of the
-devices on a home network and presents it on a private, local-only dashboard.
+LAN Monitor is a small Linux appliance that maintains an inventory of assets visible on
+networks its operator is authorized to administer. The default mode is passive: it reads
+the host operating system's neighbor/ARP cache and does not send discovery traffic.
 
 ## What it does
 
-- Discovers devices with an **active ICMP reachability sweep** across the
-  appliance's own directly-connected private subnets, then **enriches** what it
-  found from the OS neighbor/ARP cache. Reachability only — nothing is probed
-  beyond an ICMP echo.
-- Serves a **loopback-only** dashboard (bound to `127.0.0.1`) viewed from another
-  machine over an SSH tunnel — never exposed to the public internet.
-- Runs unattended: a discovery cycle **every 15 minutes** and a daily summary
-  report, both as user-level scheduled services.
-- Optional, **opt-in** daily email/SMS summary (off by default).
+- Builds an inventory from the OS neighbor cache, including locally available address,
+  hostname, and vendor metadata.
+- Tracks additions and absences over time and produces bounded summary reports.
+- Sends its inventory to the private Nexus platform over an authenticated connection.
+- Serves local health and inventory APIs on loopback for access through an SSH tunnel.
+- Runs unattended through user-level services and scheduled jobs.
 
-## Key features
+## Discovery modes
 
-- ICMP reachability sweep plus neighbor-cache enrichment, producing a device
-  inventory (IP / MAC / hostname / vendor).
-- Device identity enrichment from a private, local trusted-device list
-  (friendly names, owner, role, importance) plus local vendor lookup.
-- Appliance-style console: device posture, alerts, reports, logs, and system
-  health — designed as a personal tool, not a public service.
-- Daily report generation with a dry-run-by-default notifier.
+### Default: passive inventory
 
-## Sweep coverage and cost
+The standard configuration reads `ip neigh` or `arp -a`. It requires no root access,
+does not probe endpoints, and does not perform port scans, fingerprinting, vulnerability
+checks, or credential tests.
 
-Measured on the live appliance, 2026-09-24:
+### Extended: explicit opt-in
 
-- A cycle covers roughly 1,300 addresses — a **/22** main network and a **/24**
-  guest network.
-- Concurrency is a bounded worker pool set by environment variable. Raising it
-  from 16 to 64 workers cut the sweep phase from about 78 seconds to about 20.
-- Devices seen per cycle went from roughly 25 to 41.
+Active discovery and deeper service inspection are separate capabilities. They remain
+disabled by default, require explicit configuration and elevated tooling, and must only
+be used on networks the operator is authorized to scan.
 
-## Privacy & security posture
+## Architecture
 
-- **Loopback-only** dashboard/API (`127.0.0.1`); no `0.0.0.0` binding; access via
-  SSH tunnel only.
-- **Reachability only.** The sweep sends ICMP echo and nothing else: no port
-  scanning, no OS/deep fingerprinting, no vulnerability checks, no
-  credential/default-password checks, no password guessing.
-- **Private ranges only.** Targets are restricted to the appliance's own
-  directly-connected RFC1918 subnets and are refused above a size ceiling;
-  public IP space is never enumerated.
-- Notifications are **dry-run by default**; real sending is opt-in via private
-  local config only. Recipients and credentials are never displayed.
-- Private runtime data (inventory exports, logs, reports, trusted-device list,
-  environment files) is never committed and is not part of this repo.
+```text
+OS neighbor cache -> deterministic inventory -> local history and reports
+                                             -> authenticated push to the private platform
+                                             -> loopback-only API
+```
 
 ## Technologies
 
-- Python (standard-library HTTP server; no heavy web framework)
-- Vanilla HTML/CSS/JS dashboard (zero external/CDN assets)
-- Linux `ip neigh` / `arp` (read-only) and ICMP echo via `ping`; systemd user
-  services & timers
-- Raspberry Pi OS Lite (64-bit)
+- Python on Raspberry Pi OS/Linux
+- OS neighbor-cache interfaces for default discovery
+- Vanilla HTML/CSS/JavaScript for local status surfaces
+- User-level services and timers
 
-## Notes
+## Privacy and security posture
 
-- The real source code and commit history are **private**.
-- Any screenshots or examples in this overview are **sanitized/mock** — no real
-  MAC addresses, IP addresses, hostnames, or personal data.
+- No network ranges, device counts, IP or MAC addresses, hostnames, or trusted-device
+  labels are published here.
+- Dashboard and APIs bind to loopback rather than a public interface.
+- Active scanning is off by default and restricted to explicitly authorized networks.
+- Runtime inventories, logs, reports, notification recipients, and credentials are never
+  committed.
 
 See [`docs/architecture.md`](docs/architecture.md) for a high-level architecture summary.
